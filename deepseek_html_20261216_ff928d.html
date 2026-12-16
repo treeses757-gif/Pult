@@ -3,91 +3,75 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Popkey Remote</title>
+  <title>Popkey Remote Panel</title>
   <style>
-    :root {
-      --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
-      --accent: #6366f1; --accent-hover: #4f46e5; --danger: #ef4444;
-      --success: #22c55e; --border: #334155;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 24px; }
-    .container { width: 100%; max-width: 540px; }
-    h1 { font-size: 22px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
-    .badge { background: var(--accent); font-size: 12px; padding: 2px 8px; border-radius: 99px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
-    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-    input { width: 100%; background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 15px; margin-bottom: 14px; outline: none; }
-    input:focus { border-color: var(--accent); }
-    button { border: none; border-radius: 10px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer; transition: .2s; color: #fff; background: var(--accent); }
-    button:hover { background: var(--accent-hover); }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    button.secondary { background: #334155; }
-    button.secondary:hover { background: #475569; }
-    button.danger { background: var(--danger); }
-    button.danger:hover { background: #dc2626; }
-    .hidden { display: none; }
-    .status { font-size: 13px; color: var(--muted); margin-top: 10px; white-space: pre-wrap; word-break: break-word; }
-    .status.ok { color: var(--success); }
-    .status.err { color: #f87171; }
-    .row { display: flex; gap: 10px; }
-    .row > * { flex: 1; }
-    .device-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
-    .device-item.selected { border-color: var(--accent); background: rgba(99,102,241,.12); }
-    .online { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
-    .online.yes { background: var(--success); }
-    .online.no { background: #64748b; }
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8; --accent:#6366f1; --danger:#ef4444; --success:#22c55e; --border:#334155; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,sans-serif; }
+    body { background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:24px; }
+    .container { width:100%; max-width:540px; }
+    h1 { font-size:22px; margin-bottom:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; }
+    label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+    input { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; outline:none; }
+    input:focus { border-color:var(--accent); }
+    button { border:none; border-radius:10px; padding:12px 16px; font-weight:600; cursor:pointer; color:#fff; background:var(--accent); width:100%; margin-bottom:8px; }
+    button.secondary { background:#334155; }
+    button.danger { background:var(--danger); }
+    .row { display:flex; gap:10px; }
+    .row > * { flex:1; }
+    .hidden { display:none; }
+    .status { font-size:13px; color:var(--muted); margin-top:8px; white-space:pre-wrap; }
+    .status.ok { color:var(--success); }
+    .status.err { color:#f87171; }
+    .device-item { display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--border); border-radius:10px; margin-bottom:8px; cursor:pointer; }
+    .device-item.selected { border-color:var(--accent); background:rgba(99,102,241,.12); }
+    .online { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:8px; }
+    .online.yes { background:var(--success); }
+    .online.no { background:#64748b; }
   </style>
 </head>
 <body>
 <div class="container">
-  <h1>Popkey <span class="badge">Remote</span></h1>
+  <h1>Popkey Remote</h1>
 
-  <!-- Экран пароля вместо регистрации -->
   <div id="lockCard" class="card">
-    <label>Пароль доступа</label>
+    <label>Пароль доступа к пульту</label>
     <input id="password" type="password" placeholder="Введите пароль">
-    <button id="unlockBtn">Открыть пульт</button>
+    <button id="unlockBtn">Войти</button>
     <div id="lockStatus" class="status"></div>
   </div>
 
-  <!-- Пульт -->
   <div id="panel" class="hidden">
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <span style="font-size:14px;color:var(--muted);">Выберите устройство</span>
-        <button id="lockBtn" class="secondary" style="padding:6px 12px;font-size:13px;">Заблокировать</button>
-      </div>
-      <div id="devicesList" style="margin-bottom:8px;">Загрузка устройств...</div>
-      <input id="manualDeviceId" placeholder="Или введите deviceId вручную">
+      <label>Устройства</label>
+      <div id="devicesList">Загрузка...</div>
+      <button id="refreshBtn" class="secondary">Обновить</button>
     </div>
 
     <div class="card">
-      <label>Звук (soundId / имя)</label>
-      <input id="soundId" placeholder="например: alarm, horn, rickroll">
+      <label>Звук (soundId)</label>
+      <input id="soundId" value="default">
       <div class="row">
         <button id="playBtn">▶ Play</button>
         <button id="stopBtn" class="danger">■ Stop</button>
       </div>
       <div id="cmdStatus" class="status"></div>
     </div>
+
+    <button id="lockBtn" class="secondary">Заблокировать</button>
   </div>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import {
-    getFirestore, collection, onSnapshot, addDoc, serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getFirestore, collectionGroup, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  // Данные из вашего google-services.json
   const firebaseConfig = {
     apiKey: "AIzaSyAIatFfVdlepi5rzVhCjQpbWdVR6KFg2DU",
     authDomain: "popkey-edf2c.firebaseapp.com",
     projectId: "popkey-edf2c",
     storageBucket: "popkey-edf2c.firebasestorage.app",
     messagingSenderId: "518795420614",
-    // Лучше создать Web-приложение в Firebase Console и вставить настоящий appId.
     appId: "1:518795420614:web:popkey"
   };
 
@@ -96,92 +80,92 @@
   const db = getFirestore(app);
   const $ = (id) => document.getElementById(id);
 
-  let selectedDeviceId = "";
-  let unsubscribeDevices = null;
+  let selected = null; // { deviceId, ownerUid, name }
 
   function setStatus(el, text, ok = null) {
     el.textContent = text;
     el.className = "status" + (ok === true ? " ok" : ok === false ? " err" : "");
   }
 
-  // Проверка пароля
   $("unlockBtn").onclick = () => {
-    const pass = $("password").value;
-    if (pass === PASSWORD) {
+    if ($("password").value === PASSWORD) {
       sessionStorage.setItem("popkey_unlocked", "1");
       openPanel();
     } else {
       setStatus($("lockStatus"), "Неверный пароль", false);
     }
   };
-  $("password").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") $("unlockBtn").click();
-  });
+  $("password").addEventListener("keydown", e => { if (e.key === "Enter") $("unlockBtn").click(); });
+  $("lockBtn").onclick = () => { sessionStorage.removeItem("popkey_unlocked"); location.reload(); };
 
-  $("lockBtn").onclick = () => {
-    sessionStorage.removeItem("popkey_unlocked");
-    location.reload();
-  };
+  if (sessionStorage.getItem("popkey_unlocked") === "1") openPanel();
 
+  let unsub = null;
   function openPanel() {
     $("lockCard").classList.add("hidden");
     $("panel").classList.remove("hidden");
-    subscribeDevices();
+    loadDevices();
   }
 
-  if (sessionStorage.getItem("popkey_unlocked") === "1") {
-    openPanel();
-  }
-
-  function subscribeDevices() {
-    if (unsubscribeDevices) unsubscribeDevices();
+  function loadDevices() {
     const listEl = $("devicesList");
-    unsubscribeDevices = onSnapshot(collection(db, "devices"), (snap) => {
+    if (unsub) unsub();
+    unsub = onSnapshot(collectionGroup(db, "devices"), snap => {
       if (snap.empty) {
-        listEl.innerHTML = "<span style='color:var(--muted);font-size:13px;'>Устройства пока не подключились. Откройте приложение на телефоне.</span>";
+        listEl.innerHTML = "<span style='color:var(--muted);font-size:13px;'>Устройства не найдены. Войдите в приложение на телефоне.</span>";
         return;
       }
       listEl.innerHTML = "";
       snap.forEach(docSnap => {
         const data = docSnap.data();
-        const id = docSnap.id;
-        const name = data.name || id;
+        const deviceId = docSnap.id;
+        const ownerUid = data.ownerUid || (docSnap.ref.parent.parent ? docSnap.ref.parent.parent.id : "");
+        const name = data.name || deviceId;
         const online = !!data.online;
+
         const div = document.createElement("div");
-        div.className = "device-item" + (selectedDeviceId === id ? " selected" : "");
-        div.innerHTML = `<span><span class="online ${online ? "yes" : "no"}"></span>${name}</span><span style="font-size:12px;color:var(--muted);">${id}</span>`;
+        div.className = "device-item" + (selected && selected.deviceId === deviceId ? " selected" : "");
+        div.innerHTML = `<span><span class="online ${online ? "yes" : "no"}"></span>${name}</span><span style="font-size:12px;color:var(--muted);">${deviceId}</span>`;
         div.onclick = () => {
-          selectedDeviceId = id;
-          $("manualDeviceId").value = id;
-          subscribeDevices();
+          selected = { deviceId, ownerUid, name };
+          loadDevices();
         };
         listEl.appendChild(div);
       });
-    }, (err) => {
-      listEl.innerHTML = `<span style="color:#f87171;font-size:13px;">Ошибка Firestore: ${err.message}</span>`;
+    }, err => {
+      listEl.innerHTML = `<span style="color:#f87171;font-size:13px;">Ошибка: ${err.message}</span>`;
     });
   }
 
-  async function sendCommand(action) {
-    const target = ($("manualDeviceId").value || selectedDeviceId).trim();
-    if (!target) return setStatus($("cmdStatus"), "Выберите устройство или введите deviceId", false);
-    const soundId = $("soundId").value.trim() || "default";
+  $("refreshBtn").onclick = loadDevices;
 
-    setStatus($("cmdStatus"), "Отправка команды...");
+  async function sendCommand(action) {
+    if (!selected || !selected.ownerUid) {
+      return setStatus($("cmdStatus"), "Сначала выберите устройство", false);
+    }
+    const soundId = $("soundId").value.trim() || "default";
     try {
-      await addDoc(collection(db, "commands"), {
-        targetDeviceId: target,
+      await addDoc(collectionGroup ? collectionRef() : null, {
+        targetDeviceId: selected.deviceId,
         soundId,
         action,
         status: "pending",
-        sender: "web",
         createdAt: serverTimestamp()
       });
-      setStatus($("cmdStatus"), `Команда ${action.toUpperCase()} отправлена на ${target} (звук: ${soundId})`, true);
+      setStatus($("cmdStatus"), `Команда ${action} отправлена на ${selected.name}`, true);
     } catch (e) {
-      setStatus($("cmdStatus"), "Ошибка отправки: " + e.message, false);
+      setStatus($("cmdStatus"), "Ошибка: " + e.message, false);
     }
   }
+
+  // Вспомогательная функция для пути users/{ownerUid}/commands
+  function collectionRef() {
+    // Используем импорт collection из firebase/firestore
+    return window.__collection(db, "users", selected.ownerUid, "commands");
+  }
+
+  import { collection } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  window.__collection = collection;
 
   $("playBtn").onclick = () => sendCommand("play");
   $("stopBtn").onclick = () => sendCommand("stop");
