@@ -8,13 +8,14 @@
     :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8; --accent:#6366f1; --danger:#ef4444; --success:#22c55e; --border:#334155; }
     * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,sans-serif; }
     body { background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:24px; }
-    .container { width:100%; max-width:540px; }
+    .container { width:100%; max-width:560px; }
     h1 { font-size:22px; margin-bottom:16px; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; }
-    label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
-    input { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; outline:none; }
-    input:focus { border-color:var(--accent); }
+    label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; margin-top:10px; }
+    input { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; outline:none; }
+    input[type="file"] { padding:8px; }
     button { border:none; border-radius:10px; padding:12px 16px; font-weight:600; cursor:pointer; color:#fff; background:var(--accent); width:100%; margin-bottom:8px; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
     button.secondary { background:#334155; }
     button.danger { background:var(--danger); }
     .row { display:flex; gap:10px; }
@@ -49,10 +50,14 @@
     </div>
 
     <div class="card">
-      <label>Звук (soundId)</label>
-      <input id="soundId" value="default">
+      <label>Загрузить свой звук (mp3/wav/ogg)</label>
+      <input id="soundFile" type="file" accept="audio/*">
+      <label>Или ссылка на звук (https://...)</label>
+      <input id="soundUrl" placeholder="https://example.com/sound.mp3">
+      <label>Имя/ID звука</label>
+      <input id="soundId" value="custom">
       <div class="row">
-        <button id="playBtn">▶ Play</button>
+        <button id="playBtn">▶ Загрузить и Play</button>
         <button id="stopBtn" class="danger">■ Stop</button>
       </div>
       <div id="cmdStatus" class="status"></div>
@@ -65,13 +70,11 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
-    getFirestore,
-    collection,
-    collectionGroup,
-    onSnapshot,
-    addDoc,
-    serverTimestamp
+    getFirestore, collection, collectionGroup, onSnapshot, addDoc, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import {
+    getStorage, ref, uploadBytes, getDownloadURL
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAIatFfVdlepi5rzVhCjQpbWdVR6KFg2DU",
@@ -85,9 +88,9 @@
   const PASSWORD = "Crone";
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
+  const storage = getStorage(app);
   const $ = (id) => document.getElementById(id);
 
-  // ВАЖНО: объявляем переменные ДО первого вызова openPanel()
   let selected = null;
   let unsub = null;
 
@@ -104,11 +107,7 @@
       setStatus($("lockStatus"), "Неверный пароль", false);
     }
   };
-
-  $("password").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") $("unlockBtn").click();
-  });
-
+  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("unlockBtn").click(); });
   $("lockBtn").onclick = () => {
     if (unsub) { unsub(); unsub = null; }
     sessionStorage.removeItem("popkey_unlocked");
@@ -121,17 +120,11 @@
     loadDevices();
   }
 
-  if (sessionStorage.getItem("popkey_unlocked") === "1") {
-    openPanel();
-  }
+  if (sessionStorage.getItem("popkey_unlocked") === "1") openPanel();
 
   function loadDevices() {
     const listEl = $("devicesList");
-    if (unsub) {
-      unsub();
-      unsub = null;
-    }
-
+    if (unsub) { unsub(); unsub = null; }
     unsub = onSnapshot(collectionGroup(db, "devices"), (snap) => {
       if (snap.empty) {
         listEl.innerHTML = "<span style='color:var(--muted);font-size:13px;'>Устройства не найдены. Войдите в приложение на телефоне.</span>";
@@ -148,10 +141,7 @@
         const div = document.createElement("div");
         div.className = "device-item" + (selected && selected.deviceId === deviceId ? " selected" : "");
         div.innerHTML = `<span><span class="online ${online ? "yes" : "no"}"></span>${name}</span><span style="font-size:12px;color:var(--muted);">${deviceId}</span>`;
-        div.onclick = () => {
-          selected = { deviceId, ownerUid, name };
-          loadDevices();
-        };
+        div.onclick = () => { selected = { deviceId, ownerUid, name }; loadDevices(); };
         listEl.appendChild(div);
       });
     }, (err) => {
@@ -161,26 +151,52 @@
 
   $("refreshBtn").onclick = loadDevices;
 
-  async function sendCommand(action) {
+  async function sendCommand(action, soundUrl = null) {
     if (!selected || !selected.ownerUid) {
       return setStatus($("cmdStatus"), "Сначала выберите устройство", false);
     }
     const soundId = $("soundId").value.trim() || "default";
     try {
-      await addDoc(collection(db, "users", selected.ownerUid, "commands"), {
+      const payload = {
         targetDeviceId: selected.deviceId,
         soundId,
         action,
         status: "pending",
         createdAt: serverTimestamp()
-      });
+      };
+      if (soundUrl) payload.soundUrl = soundUrl;
+
+      await addDoc(collection(db, "users", selected.ownerUid, "commands"), payload);
       setStatus($("cmdStatus"), `Команда ${action.toUpperCase()} отправлена на ${selected.name}`, true);
     } catch (e) {
       setStatus($("cmdStatus"), "Ошибка: " + e.message, false);
     }
   }
 
-  $("playBtn").onclick = () => sendCommand("play");
+  $("playBtn").onclick = async () => {
+    if (!selected) return setStatus($("cmdStatus"), "Сначала выберите устройство", false);
+    const file = $("soundFile").files[0];
+    const urlInput = $("soundUrl").value.trim();
+
+    try {
+      if (file) {
+        setStatus($("cmdStatus"), "Загрузка файла в Firebase Storage...");
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const storageRef = ref(storage, `sounds/${Date.now()}_${safeName}`);
+        await uploadBytes(storageRef, file);
+        const downloadUrl = await getDownloadURL(storageRef);
+        $("soundUrl").value = downloadUrl;
+        await sendCommand("play", downloadUrl);
+      } else if (urlInput) {
+        await sendCommand("play", urlInput);
+      } else {
+        await sendCommand("play");
+      }
+    } catch (e) {
+      setStatus($("cmdStatus"), "Ошибка загрузки: " + e.message, false);
+    }
+  };
+
   $("stopBtn").onclick = () => sendCommand("stop");
 </script>
 </body>
