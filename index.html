@@ -20,10 +20,10 @@
     .row { display:flex; gap:10px; }
     .row > * { flex:1; }
     .hidden { display:none; }
-    .status { font-size:13px; color:var(--muted); margin-top:8px; white-space:pre-wrap; }
+    .status { font-size:13px; color:var(--muted); margin-top:8px; white-space:pre-wrap; word-break:break-word; }
     .status.ok { color:var(--success); }
     .status.err { color:#f87171; }
-    .device-item { display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--border); border-radius:10px; margin-bottom:8px; cursor:pointer; }
+    .device-item { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:1px solid var(--border); border-radius:10px; margin-bottom:8px; cursor:pointer; }
     .device-item.selected { border-color:var(--accent); background:rgba(99,102,241,.12); }
     .online { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:8px; }
     .online.yes { background:var(--success); }
@@ -64,7 +64,14 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collectionGroup, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import {
+    getFirestore,
+    collection,
+    collectionGroup,
+    onSnapshot,
+    addDoc,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAIatFfVdlepi5rzVhCjQpbWdVR6KFg2DU",
@@ -80,7 +87,9 @@
   const db = getFirestore(app);
   const $ = (id) => document.getElementById(id);
 
-  let selected = null; // { deviceId, ownerUid, name }
+  // ВАЖНО: объявляем переменные ДО первого вызова openPanel()
+  let selected = null;
+  let unsub = null;
 
   function setStatus(el, text, ok = null) {
     el.textContent = text;
@@ -95,28 +104,41 @@
       setStatus($("lockStatus"), "Неверный пароль", false);
     }
   };
-  $("password").addEventListener("keydown", e => { if (e.key === "Enter") $("unlockBtn").click(); });
-  $("lockBtn").onclick = () => { sessionStorage.removeItem("popkey_unlocked"); location.reload(); };
 
-  if (sessionStorage.getItem("popkey_unlocked") === "1") openPanel();
+  $("password").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("unlockBtn").click();
+  });
 
-  let unsub = null;
+  $("lockBtn").onclick = () => {
+    if (unsub) { unsub(); unsub = null; }
+    sessionStorage.removeItem("popkey_unlocked");
+    location.reload();
+  };
+
   function openPanel() {
     $("lockCard").classList.add("hidden");
     $("panel").classList.remove("hidden");
     loadDevices();
   }
 
+  if (sessionStorage.getItem("popkey_unlocked") === "1") {
+    openPanel();
+  }
+
   function loadDevices() {
     const listEl = $("devicesList");
-    if (unsub) unsub();
-    unsub = onSnapshot(collectionGroup(db, "devices"), snap => {
+    if (unsub) {
+      unsub();
+      unsub = null;
+    }
+
+    unsub = onSnapshot(collectionGroup(db, "devices"), (snap) => {
       if (snap.empty) {
         listEl.innerHTML = "<span style='color:var(--muted);font-size:13px;'>Устройства не найдены. Войдите в приложение на телефоне.</span>";
         return;
       }
       listEl.innerHTML = "";
-      snap.forEach(docSnap => {
+      snap.forEach((docSnap) => {
         const data = docSnap.data();
         const deviceId = docSnap.id;
         const ownerUid = data.ownerUid || (docSnap.ref.parent.parent ? docSnap.ref.parent.parent.id : "");
@@ -132,7 +154,7 @@
         };
         listEl.appendChild(div);
       });
-    }, err => {
+    }, (err) => {
       listEl.innerHTML = `<span style="color:#f87171;font-size:13px;">Ошибка: ${err.message}</span>`;
     });
   }
@@ -145,27 +167,18 @@
     }
     const soundId = $("soundId").value.trim() || "default";
     try {
-      await addDoc(collectionGroup ? collectionRef() : null, {
+      await addDoc(collection(db, "users", selected.ownerUid, "commands"), {
         targetDeviceId: selected.deviceId,
         soundId,
         action,
         status: "pending",
         createdAt: serverTimestamp()
       });
-      setStatus($("cmdStatus"), `Команда ${action} отправлена на ${selected.name}`, true);
+      setStatus($("cmdStatus"), `Команда ${action.toUpperCase()} отправлена на ${selected.name}`, true);
     } catch (e) {
       setStatus($("cmdStatus"), "Ошибка: " + e.message, false);
     }
   }
-
-  // Вспомогательная функция для пути users/{ownerUid}/commands
-  function collectionRef() {
-    // Используем импорт collection из firebase/firestore
-    return window.__collection(db, "users", selected.ownerUid, "commands");
-  }
-
-  import { collection } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  window.__collection = collection;
 
   $("playBtn").onclick = () => sendCommand("play");
   $("stopBtn").onclick = () => sendCommand("stop");
