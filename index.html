@@ -12,12 +12,13 @@
     h1 { font-size:22px; margin-bottom:16px; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; }
     label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; margin-top:10px; }
-    input { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; outline:none; }
-    input[type="file"] { padding:8px; }
+    input[type="text"], input[type="password"], input[type="url"] { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; outline:none; }
+    input[type="file"] { width:100%; padding:8px; background:#0b1220; border:1px solid var(--border); border-radius:10px; margin-bottom:10px; color:var(--text); }
+    input[type="range"] { width:100%; margin:8px 0; accent-color: var(--accent); }
     button { border:none; border-radius:10px; padding:12px 16px; font-weight:600; cursor:pointer; color:#fff; background:var(--accent); width:100%; margin-bottom:8px; }
-    button:disabled { opacity:.5; cursor:not-allowed; }
     button.secondary { background:#334155; }
     button.danger { background:var(--danger); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
     .row { display:flex; gap:10px; }
     .row > * { flex:1; }
     .hidden { display:none; }
@@ -29,6 +30,7 @@
     .online { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:8px; }
     .online.yes { background:var(--success); }
     .online.no { background:#64748b; }
+    .vol-label { display:flex; justify-content:space-between; font-size:14px; color:var(--text); }
   </style>
 </head>
 <body>
@@ -36,7 +38,7 @@
   <h1>Popkey Remote</h1>
 
   <div id="lockCard" class="card">
-    <label>Пароль доступа к пульту</label>
+    <label>Пароль доступа</label>
     <input id="password" type="password" placeholder="Введите пароль">
     <button id="unlockBtn">Войти</button>
     <div id="lockStatus" class="status"></div>
@@ -50,14 +52,25 @@
     </div>
 
     <div class="card">
-      <label>Загрузить свой звук (mp3/wav/ogg)</label>
-      <input id="soundFile" type="file" accept="audio/*">
-      <label>Или ссылка на звук (https://...)</label>
-      <input id="soundUrl" placeholder="https://example.com/sound.mp3">
-      <label>Имя/ID звука</label>
-      <input id="soundId" value="custom">
+      <label>Громкость устройства</label>
+      <div class="vol-label"><span>0%</span><span id="volVal">50%</span><span>100%</span></div>
+      <input id="volume" type="range" min="0" max="100" value="50">
       <div class="row">
-        <button id="playBtn">▶ Загрузить и Play</button>
+        <button id="volBtn">Применить громкость</button>
+        <button id="muteBtn" class="secondary">Mute (0%)</button>
+      </div>
+      <div id="volStatus" class="status"></div>
+    </div>
+
+    <div class="card">
+      <label>Ссылка на звук (https://...)</label>
+      <input id="soundUrl" type="url" placeholder="https://example.com/sound.mp3">
+      <label>Или загрузить файл (до ~700 КБ, mp3/wav/ogg)</label>
+      <input id="soundFile" type="file" accept="audio/*">
+      <label>Имя/ID звука</label>
+      <input id="soundId" type="text" value="custom">
+      <div class="row">
+        <button id="playBtn">▶ Play</button>
         <button id="stopBtn" class="danger">■ Stop</button>
       </div>
       <div id="cmdStatus" class="status"></div>
@@ -72,9 +85,6 @@
   import {
     getFirestore, collection, collectionGroup, onSnapshot, addDoc, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import {
-    getStorage, ref, uploadBytes, getDownloadURL
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAIatFfVdlepi5rzVhCjQpbWdVR6KFg2DU",
@@ -88,7 +98,6 @@
   const PASSWORD = "Crone";
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
-  const storage = getStorage(app);
   const $ = (id) => document.getElementById(id);
 
   let selected = null;
@@ -107,7 +116,7 @@
       setStatus($("lockStatus"), "Неверный пароль", false);
     }
   };
-  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("unlockBtn").click(); });
+  $("password").addEventListener("keydown", e => { if (e.key === "Enter") $("unlockBtn").click(); });
   $("lockBtn").onclick = () => {
     if (unsub) { unsub(); unsub = null; }
     sessionStorage.removeItem("popkey_unlocked");
@@ -119,7 +128,6 @@
     $("panel").classList.remove("hidden");
     loadDevices();
   }
-
   if (sessionStorage.getItem("popkey_unlocked") === "1") openPanel();
 
   function loadDevices() {
@@ -148,56 +156,73 @@
       listEl.innerHTML = `<span style="color:#f87171;font-size:13px;">Ошибка: ${err.message}</span>`;
     });
   }
-
   $("refreshBtn").onclick = loadDevices;
 
-  async function sendCommand(action, soundUrl = null) {
-    if (!selected || !selected.ownerUid) {
-      return setStatus($("cmdStatus"), "Сначала выберите устройство", false);
-    }
-    const soundId = $("soundId").value.trim() || "default";
+  async function sendCommand(payload, statusEl) {
+    if (!selected || !selected.ownerUid) return setStatus(statusEl, "Сначала выберите устройство", false);
     try {
-      const payload = {
+      await addDoc(collection(db, "users", selected.ownerUid, "commands"), {
         targetDeviceId: selected.deviceId,
-        soundId,
-        action,
         status: "pending",
-        createdAt: serverTimestamp()
-      };
-      if (soundUrl) payload.soundUrl = soundUrl;
-
-      await addDoc(collection(db, "users", selected.ownerUid, "commands"), payload);
-      setStatus($("cmdStatus"), `Команда ${action.toUpperCase()} отправлена на ${selected.name}`, true);
+        createdAt: serverTimestamp(),
+        ...payload
+      });
+      setStatus(statusEl, "Команда отправлена", true);
     } catch (e) {
-      setStatus($("cmdStatus"), "Ошибка: " + e.message, false);
+      setStatus(statusEl, "Ошибка: " + e.message, false);
     }
+  }
+
+  // Громкость
+  $("volume").oninput = () => { $("volVal").textContent = $("volume").value + "%"; };
+  $("volBtn").onclick = () => {
+    const v = Number($("volume").value);
+    sendCommand({ action: "setVolume", volume: v }, $("volStatus"));
+  };
+  $("muteBtn").onclick = () => {
+    $("volume").value = 0;
+    $("volVal").textContent = "0%";
+    sendCommand({ action: "setVolume", volume: 0 }, $("volStatus"));
+  };
+
+  // Play / Stop (URL или Base64)
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result);
+        resolve(res.substring(res.indexOf(",") + 1));
+      };
+      reader.onerror = () => reject(new Error("Не удалось прочитать файл"));
+      reader.readAsDataURL(file);
+    });
   }
 
   $("playBtn").onclick = async () => {
     if (!selected) return setStatus($("cmdStatus"), "Сначала выберите устройство", false);
+    const url = $("soundUrl").value.trim();
     const file = $("soundFile").files[0];
-    const urlInput = $("soundUrl").value.trim();
+    const soundId = $("soundId").value.trim() || "default";
 
     try {
       if (file) {
-        setStatus($("cmdStatus"), "Загрузка файла в Firebase Storage...");
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const storageRef = ref(storage, `sounds/${Date.now()}_${safeName}`);
-        await uploadBytes(storageRef, file);
-        const downloadUrl = await getDownloadURL(storageRef);
-        $("soundUrl").value = downloadUrl;
-        await sendCommand("play", downloadUrl);
-      } else if (urlInput) {
-        await sendCommand("play", urlInput);
+        if (file.size > 700 * 1024) {
+          return setStatus($("cmdStatus"), "Файл больше 700 КБ. Для больших используйте ссылку URL.", false);
+        }
+        setStatus($("cmdStatus"), "Кодирование файла...");
+        const base64 = await fileToBase64(file);
+        await sendCommand({ action: "play", soundId, soundBase64: base64 }, $("cmdStatus"));
+      } else if (url) {
+        await sendCommand({ action: "play", soundId, soundUrl: url }, $("cmdStatus"));
       } else {
-        await sendCommand("play");
+        await sendCommand({ action: "play", soundId }, $("cmdStatus"));
       }
     } catch (e) {
-      setStatus($("cmdStatus"), "Ошибка загрузки: " + e.message, false);
+      setStatus($("cmdStatus"), "Ошибка: " + e.message, false);
     }
   };
 
-  $("stopBtn").onclick = () => sendCommand("stop");
+  $("stopBtn").onclick = () => sendCommand({ action: "stop" }, $("cmdStatus"));
 </script>
 </body>
 </html>
